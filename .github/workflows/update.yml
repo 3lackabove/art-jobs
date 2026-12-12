@@ -23,6 +23,8 @@ jobs:
         uses: actions/configure-pages@v5
       - run: python fetch_jobs.py
         env:
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          X_INTERVAL_MINUTES: ${{ vars.X_INTERVAL_MINUTES }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           FORCE_ALL: ${{ github.event_name != 'schedule' && '1' || '' }}
       - uses: actions/upload-pages-artifact@v3
