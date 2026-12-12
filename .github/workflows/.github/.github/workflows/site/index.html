@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Art Gig Radar</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#1d1b26;--mute:#6d6878;--line:#e4dfd6;--accent:#5b3df5}
+@media(prefers-color-scheme:dark){:root{--bg:#121118;--card:#1c1a25;--ink:#f1eff7;--mute:#a29db3;--line:#2e2b3b;--accent:#a594ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:32px 16px 64px}h1{margin:0;font-size:2.2rem;letter-spacing:-.03em}
+.mute{color:var(--mute);font-size:.9rem}.bar{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+button,input{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 16px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+input{flex:1;min-width:200px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+article.new{border-color:var(--accent)}article a{color:var(--ink);font-weight:650;text-decoration:none}article a:hover{color:var(--accent)}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 10px;margin:8px 6px 0 0;font-size:.8rem}
+footer a{color:var(--accent);margin-right:14px;display:inline-block}
+</style>
+</head>
+<body><main>
+<h1>Art Gig Radar</h1>
+<p class="mute">NFT art · character design · clothing artwork<br><span id="status">Loading…</span></p>
+<div class="bar" id="filters"></div>
+<div class="bar"><input id="q" type="search" placeholder="Search title, company, location" aria-label="Search jobs"><button id="ping">Turn on alerts</button></div>
+<div id="list"></div>
+<footer class="mute">
+<p>Listings come from <a href="https://remoteok.com">Remote OK</a><a href="https://jobicy.com">Jobicy</a><a href="https://weworkremotely.com">We Work Remotely</a>and Reddit. Never pay to apply, and never connect a crypto wallet to get a job.</p>
+<p>Also check by hand: <a href="https://www.twine.net/jobs/illustrators">Twine illustration</a><a href="https://www.artstation.com/jobs">ArtStation</a><a href="https://www.designjobsboard.com/">Design Jobs Board</a><a href="https://artblast.co/freelance-character-designer-jobs/">ArtBlast</a></p>
+</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const CATS = ["All","NFT art","Character design","Clothing artwork"];
+let data = {jobs:[]}, cat = "All", seen = null, fresh = new Set();
+try { seen = JSON.parse(localStorage.getItem("seen")); } catch {}
+
+function el(tag, text, cls){ const e=document.createElement(tag); e.textContent=text||""; if(cls)e.className=cls; return e; }
+function ago(d){ const m=Math.max(0,Math.round((Date.now()-new Date(d))/6e4)); return m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"; }
+
+function render(){
+  $("filters").replaceChildren(...CATS.map(c=>{ const b=el("button",c); b.setAttribute("aria-pressed",c===cat); b.onclick=()=>{cat=c;render()}; return b; }));
+  const q=$("q").value.toLowerCase();
+  const rows=data.jobs.filter(j=>(cat==="All"||j.categories.includes(cat)) && (j.title+" "+j.company+" "+j.location).toLowerCase().includes(q));
+  $("list").replaceChildren(...rows.map(j=>{
+    const a=el("article","",fresh.has(j.url)?"new":""), link=el("a",j.title);
+    link.href=j.url; link.target="_blank"; link.rel="noopener";
+    a.append(link, el("div",[j.company,j.location,j.source,ago(j.date)].filter(Boolean).join(" · "),"mute"));
+    if(fresh.has(j.url)) a.append(el("span","New","tag"));
+    j.categories.forEach(c=>a.append(el("span",c,"tag")));
+    return a;
+  }));
+  if(!rows.length) $("list").append(el("p","No matching jobs right now. New ones appear here automatically.","mute"));
+}
+
+async function load(){
+  try{
+    const r=await fetch("jobs.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) throw 0;
+    data=await r.json();
+    const urls=data.jobs.map(j=>j.url);
+    const added=seen?urls.filter(u=>!seen.includes(u)):[];
+    added.forEach(u=>fresh.add(u));
+    seen=urls; try{localStorage.setItem("seen",JSON.stringify(urls))}catch{}
+    if(added.length && "Notification" in window && Notification.permission==="granted"){
+      try{ new Notification(added.length+" new art job(s)",{body:data.jobs.find(j=>j.url===added[0]).title}); }catch{}
+    }
+    const bad=Object.entries(data.sources).filter(([,s])=>s.startsWith("failed")).map(([n])=>n);
+    $("status").textContent="Updated "+ago(data.updated)+(bad.length?" · unavailable: "+bad.join(", "):"");
+    document.title=(fresh.size?"("+fresh.size+") ":"")+"Art Gig Radar";
+  }catch{ $("status").textContent="Couldn't load jobs. Retrying automatically."; }
+  render();
+}
+$("q").oninput=render;
+$("ping").onclick=async()=>{
+  if(!("Notification" in window)) return $("ping").textContent="Alerts not supported here";
+  $("ping").textContent=await Notification.requestPermission()==="granted"?"Alerts on":"Alerts blocked";
+};
+load(); setInterval(load, 5*60*1000);
+</script>
+</body></html>
